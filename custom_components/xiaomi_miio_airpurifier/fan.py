@@ -473,6 +473,7 @@ AVAILABLE_ATTRIBUTES_AIRPURIFIER_3 = {
 }
 
 AVAILABLE_ATTRIBUTES_AIRPURIFIER_CPA5 = {
+    ATTR_POWER: "power",
     ATTR_AIR_QUALITY_INDEX: "aqi",
     ATTR_MODE: "mode",
     ATTR_FILTER_HOURS_USED: "filter_hours_used",
@@ -811,7 +812,7 @@ OPERATION_MODES_AIRPURIFIER_V3 = [
 ]
 OPERATION_MODES_AIRPURIFIER_4_PRO = ["Auto", "Silent", "Favorite", "Fan"]
 OPERATION_MODES_AIRPURIFIER_4_LITE = ["Auto", "Silent", "Favorite"]
-OPERATION_MODES_AIRPURIFIER_CPA5 = ["Auto", "Silent", "Favorite", "Fan"]
+OPERATION_MODES_AIRPURIFIER_CPA5 = ["Auto", "Silent", "Favorite"]
 OPERATION_MODES_AIRFRESH = ["Auto", "Silent", "Interval", "Low", "Middle", "Strong"]
 OPERATION_MODES_AIRFRESH_T2017 = ["Auto", "Sleep", "Favorite"]
 
