@@ -74,6 +74,9 @@ from miio.integrations.airpurifier.zhimi.airpurifier import (
     OperationMode as AirpurifierOperationMode,
 )
 from miio.integrations.airpurifier.zhimi.airpurifier_miot import (  # pylint: disable=import-error, import-error
+    AirPurifierMiotStatus,
+)
+from miio.integrations.airpurifier.zhimi.airpurifier_miot import (  # pylint: disable=import-error, import-error
     LedBrightness as AirpurifierMiotLedBrightness,
 )
 from miio.integrations.airpurifier.zhimi.airpurifier_miot import (
@@ -140,6 +143,7 @@ MODEL_AIRPURIFIER_3H = "zhimi.airpurifier.mb3"
 MODEL_AIRPURIFIER_ZA1 = "zhimi.airpurifier.za1"
 MODEL_AIRPURIFIER_4_PRO = "zhimi.airp.vb4"
 MODEL_AIRPURIFIER_4_LITE = "zhimi.airp.rmb1"
+MODEL_AIRPURIFIER_CPA5 = "xiaomi.airp.cpa5"
 MODEL_AIRPURIFIER_AIRDOG_X3 = "airdog.airpurifier.x3"
 MODEL_AIRPURIFIER_AIRDOG_X5 = "airdog.airpurifier.x5"
 MODEL_AIRPURIFIER_AIRDOG_X7SM = "airdog.airpurifier.x7sm"
@@ -204,6 +208,7 @@ PLATFORM_SCHEMA = PLATFORM_SCHEMA.extend(
                 MODEL_AIRPURIFIER_ZA1,
                 MODEL_AIRPURIFIER_4_PRO,
                 MODEL_AIRPURIFIER_4_LITE,
+                MODEL_AIRPURIFIER_CPA5,
                 MODEL_AIRPURIFIER_AIRDOG_X3,
                 MODEL_AIRPURIFIER_AIRDOG_X5,
                 MODEL_AIRPURIFIER_AIRDOG_X7SM,
@@ -354,6 +359,7 @@ PURIFIER_MIOT = [
     MODEL_AIRPURIFIER_ZA1,
     MODEL_AIRPURIFIER_4_PRO,
     MODEL_AIRPURIFIER_4_LITE,
+    MODEL_AIRPURIFIER_CPA5,
 ]
 HUMIDIFIER_MIOT = [MODEL_AIRHUMIDIFIER_CA4]
 
@@ -467,6 +473,20 @@ AVAILABLE_ATTRIBUTES_AIRPURIFIER_3 = {
     ATTR_FILTER_RFID_TAG: "filter_rfid_tag",
     ATTR_FILTER_TYPE: "filter_type",
     ATTR_FAN_LEVEL: "fan_level",
+}
+
+AVAILABLE_ATTRIBUTES_AIRPURIFIER_CPA5 = {
+    ATTR_POWER: "power",
+    ATTR_AIR_QUALITY_INDEX: "aqi",
+    ATTR_MODE: "mode",
+    ATTR_FILTER_HOURS_USED: "filter_hours_used",
+    ATTR_FILTER_LIFE: "filter_life_remaining",
+    ATTR_FILTER_LEFT_TIME: "filter_left_time",
+    ATTR_FAVORITE_LEVEL: "favorite_level",
+    ATTR_CHILD_LOCK: "child_lock",
+    ATTR_MOTOR_SPEED: "motor_speed",
+    ATTR_BUZZER: "buzzer",
+    ATTR_LED_BRIGHTNESS: "led_brightness",
 }
 
 AVAILABLE_ATTRIBUTES_AIRPURIFIER_V3 = {
@@ -795,6 +815,7 @@ OPERATION_MODES_AIRPURIFIER_V3 = [
 ]
 OPERATION_MODES_AIRPURIFIER_4_PRO = ["Auto", "Silent", "Favorite", "Fan"]
 OPERATION_MODES_AIRPURIFIER_4_LITE = ["Auto", "Silent", "Favorite"]
+OPERATION_MODES_AIRPURIFIER_CPA5 = ["Auto", "Silent", "Favorite"]
 OPERATION_MODES_AIRFRESH = ["Auto", "Silent", "Interval", "Low", "Middle", "Strong"]
 OPERATION_MODES_AIRFRESH_T2017 = ["Auto", "Sleep", "Favorite"]
 
@@ -894,6 +915,13 @@ FEATURE_FLAGS_AIRPURIFIER_4_LITE = (
     FEATURE_SET_BUZZER
     | FEATURE_SET_CHILD_LOCK
     | FEATURE_SET_LED
+    | FEATURE_SET_FAVORITE_LEVEL
+    | FEATURE_SET_LED_BRIGHTNESS
+)
+
+FEATURE_FLAGS_AIRPURIFIER_CPA5 = (
+    FEATURE_SET_BUZZER
+    | FEATURE_SET_CHILD_LOCK
     | FEATURE_SET_FAVORITE_LEVEL
     | FEATURE_SET_LED_BRIGHTNESS
 )
@@ -1189,6 +1217,70 @@ SERVICE_TO_METHOD = {
 }
 
 
+# MIoT mapping of the Xiaomi Smart Pet Care Air Purifier. python-miio 0.5.12
+# doesn't know this model and would fall back to the mapping of another model.
+# TODO: Remove once python-miio ships xiaomi.airp.cpa5 (rytilahti/python-miio#2087)
+# https://home.miot-spec.com/spec/xiaomi.airp.cpa5
+_MAPPING_CPA5 = {
+    # Air Purifier (siid=2)
+    "power": {"siid": 2, "piid": 1},
+    "mode": {"siid": 2, "piid": 3},
+    # Environment (siid=3)
+    "aqi": {"siid": 3, "piid": 4},
+    # Filter (siid=4)
+    "filter_life_remaining": {"siid": 4, "piid": 1},
+    "filter_hours_used": {"siid": 4, "piid": 3},
+    "filter_left_time": {"siid": 4, "piid": 4},
+    # Screen (siid=6)
+    "led_brightness": {"siid": 6, "piid": 2},
+    # Alarm (siid=7)
+    "buzzer": {"siid": 7, "piid": 1},
+    # Physical Control Locked (siid=8)
+    "child_lock": {"siid": 8, "piid": 1},
+    # Air Purifier Favorite (siid=9)
+    "favorite_level": {"siid": 9, "piid": 1},
+    # Custom Service (siid=10)
+    "motor_speed": {"siid": 10, "piid": 1},
+}
+
+
+class AirPurifierMiotCpa5Status(AirPurifierMiotStatus):
+    """Status of the Xiaomi Smart Pet Care Air Purifier."""
+
+    @property
+    def led_brightness(self):
+        """Brightness of the LED (device: 0 = off, 1 = dim, 2 = bright)."""
+        value = self.data.get("led_brightness")
+        if value is None:
+            return None
+
+        try:
+            return AirpurifierMiotLedBrightness(2 - value)
+        except ValueError:
+            _LOGGER.error("Unsupported LED brightness discovered: %s", value)
+            return None
+
+
+class AirPurifierMiotCpa5(AirPurifierMiot):
+    """Xiaomi Smart Pet Care Air Purifier (xiaomi.airp.cpa5)."""
+
+    _mappings = {MODEL_AIRPURIFIER_CPA5: _MAPPING_CPA5}
+
+    def status(self) -> AirPurifierMiotCpa5Status:
+        """Retrieve properties."""
+        return AirPurifierMiotCpa5Status(
+            {
+                prop["did"]: prop["value"] if prop["code"] == 0 else None
+                for prop in self.get_properties_for_mapping()
+            },
+            self.model,
+        )
+
+    def set_led_brightness(self, brightness: AirpurifierMiotLedBrightness):
+        """Set the LED brightness."""
+        return self.set_property("led_brightness", 2 - brightness.value)
+
+
 async def async_setup_platform(hass, config, async_add_entities, discovery_info=None):
     """Set up the miio fan device from config."""
     if DATA_KEY not in hass.data:
@@ -1218,7 +1310,10 @@ async def async_setup_platform(hass, config, async_add_entities, discovery_info=
         except DeviceException as ex:
             raise PlatformNotReady from ex
 
-    if model in PURIFIER_MIOT:
+    if model == MODEL_AIRPURIFIER_CPA5:
+        air_purifier = AirPurifierMiotCpa5(host, token, model=model)
+        device = XiaomiAirPurifierMiot(name, air_purifier, model, unique_id, retries)
+    elif model in PURIFIER_MIOT:
         air_purifier = AirPurifierMiot(host, token)
         device = XiaomiAirPurifierMiot(name, air_purifier, model, unique_id, retries)
     elif model.startswith("zhimi.airpurifier."):
@@ -1528,6 +1623,10 @@ class XiaomiAirPurifier(XiaomiGenericDevice):
             self._device_features = FEATURE_FLAGS_AIRPURIFIER_4_LITE
             self._available_attributes = AVAILABLE_ATTRIBUTES_AIRPURIFIER_4_LITE
             self._preset_modes = OPERATION_MODES_AIRPURIFIER_4_LITE
+        elif self._model == MODEL_AIRPURIFIER_CPA5:
+            self._device_features = FEATURE_FLAGS_AIRPURIFIER_CPA5
+            self._available_attributes = AVAILABLE_ATTRIBUTES_AIRPURIFIER_CPA5
+            self._preset_modes = OPERATION_MODES_AIRPURIFIER_CPA5
         elif self._model in PURIFIER_MIOT:
             self._device_features = FEATURE_FLAGS_AIRPURIFIER_3
             self._available_attributes = AVAILABLE_ATTRIBUTES_AIRPURIFIER_3
